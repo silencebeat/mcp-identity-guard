@@ -33,7 +33,9 @@ Not published to npm yet.
 - [x] Resource policy unit tests
 - [x] Authorization decision audit hooks
 - [x] Audit hook unit tests
-- [ ] MCP SDK adapter
+- [x] MCP SDK v2-compatible tool handler adapter
+- [x] MCP adapter unit tests
+- [ ] Integration tests against a real MCP SDK server
 - [ ] Documentation and security review
 
 ## Quick example
@@ -45,32 +47,17 @@ import {
   requirePermission,
   resolveTrustedPrincipal,
   sameTenant,
+  withMcpAuthorization,
 } from "mcp-identity-guard";
 
 const policies = createPolicyEngine({
   auditHook: async (event) => {
-    // Forward this minimal event to your structured logger or audit service.
     await auditService.write(event);
   },
 });
 
-// This context must come from verified server-side authentication.
-const identity = await resolveTrustedPrincipal(
-  (authContext: { userId: string; tenantId: string; roles: string[]; permissions: string[] }) => ({
-    id: authContext.userId,
-    tenantId: authContext.tenantId,
-    roles: authContext.roles,
-    permissions: authContext.permissions,
-  }),
-  verifiedAuthContext,
-);
-
-if (!identity.resolved) {
-  throw new Error("Unauthenticated");
-}
-
 const invoiceBelongsToActorTenant = sameTenant(
-  (invoice: { tenantId: string }) => invoice.tenantId,
+  (invoice: Invoice) => invoice.tenantId,
 );
 
 policies.register({
@@ -81,16 +68,57 @@ policies.register({
     requirePermission("invoice:read")(principal),
 });
 
-const decision = await policies.authorize({
-  principal: identity.principal,
-  action: "invoice:read",
-  resource: invoiceFromDatabase,
-});
+// Compatible with the callback shape of MCP TypeScript SDK v2 registerTool.
+// Authentication must already have happened at the HTTP/authentication layer.
+server.registerTool(
+  "read-invoice",
+  {
+    description: "Read an invoice",
+    inputSchema: invoiceInputSchema,
+  },
+  withMcpAuthorization({
+    engine: policies,
+    action: "invoice:read",
+    resolvePrincipal: async (ctx) => {
+      const authInfo = ctx.http?.authInfo;
+      if (!authInfo) return null;
 
-if (!decision.allowed) {
-  throw new Error("Forbidden");
-}
+      // Map verified auth context to your application's principal.
+      // Do not assume OAuth clientId is automatically an end-user ID.
+      return identityService.resolvePrincipal(authInfo);
+    },
+    loadResource: async (args, _ctx, principal) => {
+      // Scope the database lookup by the authenticated tenant.
+      const invoice = await db.invoice.findFirst({
+        where: {
+          id: args.invoiceId,
+          tenantId: principal.tenantId,
+        },
+      });
+
+      if (!invoice) throw new Error("Invoice not found");
+      return invoice;
+    },
+    handler: async (_args, _ctx, invoice) => ({
+      content: [{ type: "text", text: JSON.stringify(invoice) }],
+    }),
+  }),
+);
 ```
+
+The adapter resolves identity from the trusted handler context, loads the resource through application code, authorizes that exact object, and passes the same object to the protected handler. It never accepts a principal or tenant ID from tool arguments.
+
+For MCP SDK v2 HTTP servers, the SDK exposes verified authentication as `ctx.http?.authInfo`. This field is absent on stdio unless the application supplies trusted context through its own integration. The adapter does not authenticate tokens or derive end-user identity from OAuth client metadata.
+
+## MCP tool adapter behavior
+
+- Missing or failed identity resolution returns an MCP tool error result and skips resource loading.
+- Resource loading failures return a generic tool error and skip the protected handler.
+- Missing or denying policies return a generic forbidden tool error.
+- The protected handler runs only after authorization succeeds.
+- The exact resource instance loaded before authorization is passed to the handler, avoiding a second read and reducing TOCTOU risk.
+
+The adapter is SDK-compatible by callback shape and does not add a runtime dependency on the MCP SDK. The example targets the v2 `registerTool(name, config, handler)` API.
 
 ## RBAC helper semantics
 
@@ -119,16 +147,9 @@ const policies = createPolicyEngine({
 });
 ```
 
-Each authorization attempt emits an immutable, data-minimized event containing:
+Each authorization attempt emits an immutable, data-minimized event containing `principalId`, `tenantId`, `action`, `allowed`, `reason`, and an ISO-8601 `timestamp`. Events are emitted for allowed, denied, missing-policy, and policy-error decisions. Raw resource data, credentials, and internal exception details are not included.
 
-- `principalId` and `tenantId`
-- `action`
-- `allowed` and `reason`
-- ISO-8601 `timestamp`
-
-Events are emitted for allowed, denied, missing-policy, and policy-error decisions. Raw resource data, credentials, and internal exception details are not included.
-
-**Delivery semantics:** the hook is awaited, but hook errors are swallowed and do not change the authorization decision. This avoids turning an audit outage into an authorization behavior change, but it does not guarantee durable audit delivery. If audit records are mandatory, connect a durable queue or audit service and monitor its delivery failures. Avoid logging sensitive resource contents.
+**Delivery semantics:** the hook is awaited, but hook errors are swallowed and do not change the authorization decision. This avoids turning an audit outage into an authorization behavior change, but it does not guarantee durable audit delivery. If audit records are mandatory, connect a durable queue or audit service and monitor its delivery failures.
 
 ## Trusted identity boundary
 
