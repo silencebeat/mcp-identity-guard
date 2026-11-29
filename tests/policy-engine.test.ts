@@ -26,7 +26,7 @@ describe("PolicyEngine", () => {
 
   it("allows a request when its policy returns true", async () => {
     const engine = createPolicyEngine();
-    engine.register({
+    engine.register<{ tenantId: string }>({
       action: "invoice:read",
       authorize: ({ principal: actor, resource }) =>
         actor.tenantId === resource.tenantId,
