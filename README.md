@@ -127,7 +127,7 @@ These controls reduce common integration mistakes; they are not a substitute for
 
 ## MCP protocol integration tests
 
-The integration suite connects an actual MCP SDK v2 `Client` and `McpServer` using the SDK's linked in-memory transport. It exercises tool discovery/calls through the MCP protocol and verifies same-tenant access, cross-tenant denial, and missing-identity rejection. The MCP SDK is a development-only dependency; it is not included in the published runtime dependency graph.
+The integration suite connects an actual MCP SDK v2 `Client` and `McpServer` using the SDK's linked in-memory transport. It exercises tool calls through the MCP protocol and verifies same-tenant access, cross-tenant denial, missing-identity rejection, and that caller-supplied `principal` or `tenantId` fields cannot override the principal resolved by trusted server code. The MCP SDK is a development-only dependency; it is not included in the published runtime dependency graph.
 
 ## MCP tool adapter behavior
 
