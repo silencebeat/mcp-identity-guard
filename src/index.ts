@@ -16,6 +16,12 @@ export {
   requirePermission,
 } from "./rbac.js";
 export type { PrincipalPredicate } from "./rbac.js";
+export {
+  allResourceChecks,
+  isResourceOwner,
+  sameTenant,
+} from "./resource-policy.js";
+export type { ResourcePredicate } from "./resource-policy.js";
 export type {
   AuthorizationDecision,
   AuthorizationPolicy,
