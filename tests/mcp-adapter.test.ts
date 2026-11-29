@@ -186,17 +186,20 @@ describe("MCP tool authorization adapter", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("rejects an empty action during adapter creation", () => {
+  it.each(["", " ", " invoice:read", "invoice:read "])(
+    "rejects invalid action %j during adapter creation",
+    (action) => {
     const engine = createPolicyEngine();
 
     expect(() =>
       withMcpAuthorization({
         engine,
-        action: " ",
+        action,
         resolvePrincipal: () => principal,
         loadResource: () => invoice,
         handler: async () => ({ content: [] }),
       }),
-    ).toThrow("MCP tool authorization action must not be empty");
-  });
+    ).toThrow("MCP tool authorization action must be a non-empty, trimmed string");
+    },
+  );
 });
