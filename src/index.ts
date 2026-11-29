@@ -22,6 +22,13 @@ export {
   sameTenant,
 } from "./resource-policy.js";
 export type { ResourcePredicate } from "./resource-policy.js";
+export {
+  withMcpAuthorization,
+} from "./mcp-adapter.js";
+export type {
+  McpToolAuthorizationError,
+  McpToolGuardOptions,
+} from "./mcp-adapter.js";
 export type {
   AuthorizationAuditEvent,
   AuthorizationAuditHook,
