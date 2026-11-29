@@ -59,6 +59,7 @@ describe("resolveTrustedPrincipal", () => {
     [{ id: "user-1", tenantId: " ", roles: [], permissions: [] }],
     [{ id: "user-1", tenantId: "tenant-a", roles: "admin", permissions: [] }],
     [{ id: "user-1", tenantId: "tenant-a", roles: [""], permissions: [] }],
+    [{ id: "user-1", tenantId: "tenant-a", roles: Array(1), permissions: [] }],
     [{ id: "user-1", tenantId: "tenant-a", roles: [], permissions: [null] }],
     [{ id: "user-1", tenantId: "tenant-a", roles: [], permissions: {} }],
   ])("rejects malformed principal data", async (malformed) => {
