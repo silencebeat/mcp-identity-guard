@@ -153,7 +153,7 @@ Role and permission names are exact and case-sensitive. These helpers only evalu
 
 - `sameTenant(getResourceTenantId)`: checks that the loaded resource belongs to the principal's tenant.
 - `isResourceOwner(getResourceOwnerId)`: checks that the principal owns the loaded resource.
-- `allResourceChecks(...checks)`: combines resource checks with logical AND. An empty check list denies.
+- `allResourceChecks(...checks)`: combines resource checks with logical AND. An empty check list denies. Missing/malformed identifiers and accessor/check exceptions also deny rather than granting access.
 
 The accessor functions let applications use their own resource shapes and ORM models. The resource passed to these checks must be loaded by trusted application code, never built from MCP tool arguments.
 
