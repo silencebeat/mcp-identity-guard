@@ -24,7 +24,7 @@ function isNonEmptyString(value: unknown): value is string {
 function isStringClaims(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
-    value.every(isNonEmptyString)
+    Array.from(value).every(isNonEmptyString)
   );
 }
 
