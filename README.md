@@ -36,7 +36,7 @@ Not published to npm yet.
 - [x] MCP SDK v2-compatible tool handler adapter
 - [x] MCP adapter unit tests
 - [x] MCP SDK v2 client/server protocol integration tests (in-memory transport)
-- [ ] Documentation and security review
+- [x] Initial security hardening and regression tests\n- [ ] Independent security review
 
 ## Quick example
 
@@ -109,6 +109,21 @@ server.registerTool(
 The adapter resolves identity from the trusted handler context, loads the resource through application code, authorizes that exact object, and passes the same object to the protected handler. It never accepts a principal or tenant ID from tool arguments.
 
 For MCP SDK v2 HTTP servers, the SDK exposes verified authentication as `ctx.http?.authInfo`. This field is absent on stdio unless the application supplies trusted context through its own integration. The adapter does not authenticate tokens or derive end-user identity from OAuth client metadata.
+
+## Security boundaries and hardening
+
+The principal resolver validates the runtime shape of identity data and creates a frozen snapshot of the principal and its role/permission arrays. This prevents malformed claims and later mutation of the resolver-owned object from changing the identity used by the current authorization flow.
+
+Policies grant access only when they return the literal boolean `true`. Truthy non-boolean values are denied. Policy action names must be non-empty and have no surrounding whitespace.
+
+The host application remains responsible for:
+- authenticating callers and verifying tokens/sessions before resolving a principal;
+- deriving the principal from trusted server-side context, never tool arguments;
+- loading resources from its own data store and scoping queries by the trusted principal's tenant;
+- ensuring authorization policy callbacks are trusted, deterministic, and free of side effects;
+- applying authorization to every sensitive tool and protecting direct application/database access paths too.
+
+These controls reduce common integration mistakes; they are not a substitute for a threat-model review, application-level authorization tests, dependency review, or an independent security audit.
 
 ## MCP protocol integration tests
 
