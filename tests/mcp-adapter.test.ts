@@ -189,17 +189,17 @@ describe("MCP tool authorization adapter", () => {
   it.each(["", " ", " invoice:read", "invoice:read "])(
     "rejects invalid action %j during adapter creation",
     (action) => {
-    const engine = createPolicyEngine();
+      const engine = createPolicyEngine();
 
-    expect(() =>
-      withMcpAuthorization({
-        engine,
-        action,
-        resolvePrincipal: () => principal,
-        loadResource: () => invoice,
-        handler: async () => ({ content: [] }),
-      }),
-    ).toThrow("MCP tool authorization action must be a non-empty, trimmed string");
+      expect(() =>
+        withMcpAuthorization({
+          engine,
+          action,
+          resolvePrincipal: () => principal,
+          loadResource: () => invoice,
+          handler: async () => ({ content: [] }),
+        }),
+      ).toThrow("MCP tool authorization action must be a non-empty, trimmed string");
     },
   );
 });
