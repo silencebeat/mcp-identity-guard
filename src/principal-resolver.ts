@@ -17,21 +17,68 @@ export type PrincipalResolution =
       readonly reason: "IDENTITY_NOT_FOUND" | "IDENTITY_RESOLUTION_ERROR";
     };
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isStringClaims(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every(isNonEmptyString)
+  );
+}
+
+/**
+ * Validate and snapshot a principal at the trust boundary.
+ *
+ * Copying and freezing the object prevents later mutation of the resolver's
+ * original identity object from changing authorization claims mid-request.
+ */
+function snapshotPrincipal(value: unknown): Principal | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+
+  const candidate = value as Record<string, unknown>;
+
+  if (
+    !isNonEmptyString(candidate.id) ||
+    !isNonEmptyString(candidate.tenantId) ||
+    !isStringClaims(candidate.roles) ||
+    !isStringClaims(candidate.permissions)
+  ) {
+    return null;
+  }
+
+  return Object.freeze({
+    id: candidate.id,
+    tenantId: candidate.tenantId,
+    roles: Object.freeze([...candidate.roles]),
+    permissions: Object.freeze([...candidate.permissions]),
+  });
+}
+
 /**
  * Executes a trusted principal resolver and fails closed.
  *
- * Resolver exceptions are converted into a stable result so internal
- * authentication details are not exposed to the tool caller.
+ * Resolver exceptions and malformed identity data are converted into a stable
+ * result so internal authentication details are not exposed to the tool caller.
  */
 export async function resolveTrustedPrincipal<TContext>(
   resolver: PrincipalResolver<TContext>,
   context: TContext,
 ): Promise<PrincipalResolution> {
   try {
-    const principal = await resolver(context);
+    const resolved = await resolver(context);
+
+    if (!resolved) {
+      return { resolved: false, reason: "IDENTITY_NOT_FOUND" };
+    }
+
+    const principal = snapshotPrincipal(resolved);
 
     if (!principal) {
-      return { resolved: false, reason: "IDENTITY_NOT_FOUND" };
+      return { resolved: false, reason: "IDENTITY_RESOLUTION_ERROR" };
     }
 
     return { resolved: true, principal };
