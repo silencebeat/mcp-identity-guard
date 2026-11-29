@@ -68,6 +68,30 @@ describe("PolicyEngine", () => {
     ).resolves.toEqual({ allowed: false, reason: "POLICY_ERROR" });
   });
 
+  it("denies when a policy returns a truthy non-boolean value", async () => {
+    const engine = createPolicyEngine();
+    engine.register({
+      action: "invoice:read",
+      authorize: () => "false" as unknown as boolean,
+    });
+
+    await expect(
+      engine.authorize({ principal, action: "invoice:read", resource: invoice }),
+    ).resolves.toEqual({ allowed: false, reason: "POLICY_DENIED" });
+  });
+
+  it("rejects empty or whitespace-padded policy actions", () => {
+    const engine = createPolicyEngine();
+
+    expect(() =>
+      engine.register({ action: " ", authorize: () => true }),
+    ).toThrow("Policy action must be a non-empty, trimmed string");
+
+    expect(() =>
+      engine.register({ action: " invoice:read", authorize: () => true }),
+    ).toThrow("Policy action must be a non-empty, trimmed string");
+  });
+
   it("rejects duplicate policies for the same action", () => {
     const engine = createPolicyEngine();
     engine.register({ action: "invoice:read", authorize: () => true });
