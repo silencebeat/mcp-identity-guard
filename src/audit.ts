@@ -1,27 +1,9 @@
-import type { Principal } from "./types.js";
+import type {
+  AuthorizationAuditEvent,
+  Principal,
+} from "./types.js";
 
-/**
- * A minimal, data-minimized record of an authorization decision.
- * Resource contents and credentials are deliberately excluded.
- */
-export interface AuthorizationAuditEvent {
-  readonly principalId: string;
-  readonly tenantId: string;
-  readonly action: string;
-  readonly allowed: boolean;
-  readonly reason:
-    | "POLICY_ALLOWED"
-    | "NO_POLICY"
-    | "POLICY_DENIED"
-    | "POLICY_ERROR";
-  readonly timestamp: string;
-}
-
-/** Receives decisions for logging or forwarding to an audit sink. */
-export type AuthorizationAuditHook = (
-  event: AuthorizationAuditEvent,
-) => void | Promise<void>;
-
+/** Creates an immutable, data-minimized authorization audit event. */
 export function createAuthorizationAuditEvent(
   principal: Principal,
   action: string,
