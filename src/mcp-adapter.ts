@@ -9,7 +9,7 @@ import type { Principal } from "./types.js";
  */
 export interface McpToolAuthorizationError {
   readonly isError: true;
-  readonly content: readonly [
+  readonly content: [
     { readonly type: "text"; readonly text: string },
   ];
 }
