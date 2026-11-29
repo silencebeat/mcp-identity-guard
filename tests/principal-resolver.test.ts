@@ -12,21 +12,25 @@ const principal: Principal = {
 };
 
 describe("resolveTrustedPrincipal", () => {
-  it("returns the principal resolved from trusted context", async () => {
+  it("returns a validated snapshot resolved from trusted context", async () => {
     const resolver = (context: { userId: string }) =>
       context.userId === "user-1" ? principal : null;
 
-    await expect(
-      resolveTrustedPrincipal(resolver, { userId: "user-1" }),
-    ).resolves.toEqual({ resolved: true, principal });
+    const result = await resolveTrustedPrincipal(resolver, { userId: "user-1" });
+
+    expect(result).toEqual({ resolved: true, principal });
+    if (result.resolved) {
+      expect(result.principal).not.toBe(principal);
+      expect(Object.isFrozen(result.principal)).toBe(true);
+      expect(Object.isFrozen(result.principal.roles)).toBe(true);
+      expect(Object.isFrozen(result.principal.permissions)).toBe(true);
+    }
   });
 
   it("returns IDENTITY_NOT_FOUND when no authenticated identity exists", async () => {
     const resolver = () => null;
 
-    await expect(
-      resolveTrustedPrincipal(resolver, {}),
-    ).resolves.toEqual({
+    await expect(resolveTrustedPrincipal(resolver, {})).resolves.toEqual({
       resolved: false,
       reason: "IDENTITY_NOT_FOUND",
     });
@@ -37,9 +41,7 @@ describe("resolveTrustedPrincipal", () => {
       throw new Error("Sensitive authentication detail");
     };
 
-    await expect(
-      resolveTrustedPrincipal(resolver, {}),
-    ).resolves.toEqual({
+    await expect(resolveTrustedPrincipal(resolver, {})).resolves.toEqual({
       resolved: false,
       reason: "IDENTITY_RESOLUTION_ERROR",
     });
@@ -48,8 +50,44 @@ describe("resolveTrustedPrincipal", () => {
   it("supports asynchronous resolvers", async () => {
     const resolver = async () => principal;
 
-    await expect(
-      resolveTrustedPrincipal(resolver, {}),
-    ).resolves.toEqual({ resolved: true, principal });
+    const result = await resolveTrustedPrincipal(resolver, {});
+    expect(result.resolved).toBe(true);
+  });
+
+  it.each([
+    [{ id: "", tenantId: "tenant-a", roles: [], permissions: [] }],
+    [{ id: "user-1", tenantId: " ", roles: [], permissions: [] }],
+    [{ id: "user-1", tenantId: "tenant-a", roles: "admin", permissions: [] }],
+    [{ id: "user-1", tenantId: "tenant-a", roles: [""], permissions: [] }],
+    [{ id: "user-1", tenantId: "tenant-a", roles: [], permissions: [null] }],
+    [{ id: "user-1", tenantId: "tenant-a", roles: [], permissions: {} }],
+  ])("rejects malformed principal data", async (malformed) => {
+    const resolver = () => malformed as unknown as Principal;
+
+    await expect(resolveTrustedPrincipal(resolver, {})).resolves.toEqual({
+      resolved: false,
+      reason: "IDENTITY_RESOLUTION_ERROR",
+    });
+  });
+
+  it("does not expose mutable resolver-owned claims", async () => {
+    const mutable = {
+      id: "user-1",
+      tenantId: "tenant-a",
+      roles: ["member"],
+      permissions: ["invoice:read"],
+    };
+    const result = await resolveTrustedPrincipal(() => mutable, {});
+
+    mutable.tenantId = "tenant-b";
+    mutable.roles.push("admin");
+    mutable.permissions.push("invoice:delete");
+
+    expect(result.resolved).toBe(true);
+    if (result.resolved) {
+      expect(result.principal.tenantId).toBe("tenant-a");
+      expect(result.principal.roles).toEqual(["member"]);
+      expect(result.principal.permissions).toEqual(["invoice:read"]);
+    }
   });
 });
