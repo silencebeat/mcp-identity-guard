@@ -115,6 +115,30 @@ describe("MCP SDK v2 protocol integration", () => {
     expect(protectedHandler).toHaveBeenCalledOnce();
   });
 
+  it("ignores caller-supplied identity and tenant fields in tool arguments", async () => {
+    const { client, protectedHandler } =
+      await createConnectedInvoiceServer(tenantAUser);
+
+    const result = await client.callTool({
+      name: "read-invoice",
+      arguments: {
+        invoiceId: "invoice-a",
+        tenantId: "tenant-b",
+        principal: {
+          id: "attacker",
+          tenantId: "tenant-b",
+          roles: ["admin"],
+          permissions: ["invoice:read"],
+        },
+      },
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(protectedHandler).toHaveBeenCalledOnce();
+    expect(protectedHandler.mock.calls[0]?.[2]).toEqual(invoices[0]);
+    expect(protectedHandler.mock.calls[0]?.[3]).toEqual(tenantAUser);
+  });
+
   it("denies a cross-tenant invoice read through the MCP protocol", async () => {
     const { client, loadResource, protectedHandler } =
       await createConnectedInvoiceServer(tenantAUser);
