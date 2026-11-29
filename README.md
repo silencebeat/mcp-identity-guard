@@ -29,7 +29,8 @@ Not published to npm yet.
 - [x] Principal resolver unit tests
 - [x] RBAC helpers for roles and permissions
 - [x] RBAC unit tests
-- [ ] Resource and tenant policy helpers
+- [x] Resource-level ownership and tenant checks
+- [x] Resource policy unit tests
 - [ ] Audit decision hooks
 - [ ] MCP SDK adapter
 - [ ] Documentation and security review
@@ -42,6 +43,7 @@ import {
   createPolicyEngine,
   requirePermission,
   resolveTrustedPrincipal,
+  sameTenant,
 } from "mcp-identity-guard";
 
 const policies = createPolicyEngine();
@@ -61,10 +63,16 @@ if (!identity.resolved) {
   throw new Error("Unauthenticated");
 }
 
+// Define the resource check once. The invoice is loaded from the database
+// before this policy is evaluated.
+const invoiceBelongsToActorTenant = sameTenant(
+  (invoice: { tenantId: string }) => invoice.tenantId,
+);
+
 policies.register({
   action: "invoice:read",
   authorize: ({ principal, resource }) =>
-    principal.tenantId === resource.tenantId &&
+    invoiceBelongsToActorTenant(principal, resource) &&
     allowRole("admin", "billing-admin")(principal) &&
     requirePermission("invoice:read")(principal),
 });
@@ -72,7 +80,6 @@ policies.register({
 const decision = await policies.authorize({
   principal: identity.principal,
   action: "invoice:read",
-  // Load this resource from your database before authorization.
   resource: invoiceFromDatabase,
 });
 
@@ -86,9 +93,19 @@ if (!decision.allowed) {
 - `allowRole("admin", "billing-admin")`: allows if the principal has **any one** of the listed roles.
 - `requirePermission("invoice:read", "invoice:update")`: requires **all** listed permissions.
 - `hasRole`, `hasAnyRole`, `hasAllRoles`, `hasPermission`, and `hasAllPermissions` are lower-level boolean helpers.
-- Empty role or permission requirements fail closed for the `hasAll*`, `allowRole()`, and `requirePermission()` checks.
+- Empty or malformed role and permission requirements fail closed.
 
 Role and permission names are exact and case-sensitive. These helpers only evaluate claims on the supplied principal; the host application must ensure those claims come from a trusted identity source.
+
+## Resource policy helpers
+
+- `sameTenant(getResourceTenantId)`: checks that the loaded resource belongs to the principal's tenant.
+- `isResourceOwner(getResourceOwnerId)`: checks that the principal owns the loaded resource.
+- `allResourceChecks(...checks)`: combines resource checks with logical AND. An empty check list denies.
+
+The accessor functions let applications use their own resource shapes and ORM models. For example, an application can read `resource.tenant.id` or `resource.createdBy.userId` without this library depending on a database schema.
+
+**Security boundary:** the resource passed to these checks must be loaded by trusted application code. Do not build its tenant or owner fields from MCP tool arguments. Prefer loading a resource using the authenticated tenant scope in the database query itself, then authorize that exact loaded object before returning or mutating it.
 
 ## Trusted identity boundary
 
