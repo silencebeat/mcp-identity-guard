@@ -23,6 +23,10 @@ export {
 } from "./resource-policy.js";
 export type { ResourcePredicate } from "./resource-policy.js";
 export type {
+  AuthorizationAuditEvent,
+  AuthorizationAuditHook,
+} from "./types.js";
+export type {
   AuthorizationDecision,
   AuthorizationPolicy,
   AuthorizationRequest,
