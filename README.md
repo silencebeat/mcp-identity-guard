@@ -36,7 +36,8 @@ Not published to npm yet.
 - [x] MCP SDK v2-compatible tool handler adapter
 - [x] MCP adapter unit tests
 - [x] MCP SDK v2 client/server protocol integration tests (in-memory transport)
-- [x] Initial security hardening and regression tests\n- [ ] Independent security review
+- [x] Initial security hardening and regression tests
+- [ ] Independent security review
 
 ## Quick example
 
