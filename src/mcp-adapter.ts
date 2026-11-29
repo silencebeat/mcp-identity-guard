@@ -79,8 +79,12 @@ export function withMcpAuthorization<
   args: TArgs,
   context: TContext,
 ) => Promise<TResult | McpToolAuthorizationError> {
-  if (!options.action.trim()) {
-    throw new Error("MCP tool authorization action must not be empty");
+  if (
+    typeof options.action !== "string" ||
+    options.action.trim().length === 0 ||
+    options.action.trim() !== options.action
+  ) {
+    throw new Error("MCP tool authorization action must be a non-empty, trimmed string");
   }
 
   return async (args, context) => {
