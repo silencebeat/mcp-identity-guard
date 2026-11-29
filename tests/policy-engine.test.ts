@@ -39,7 +39,7 @@ describe("PolicyEngine", () => {
 
   it("denies cross-tenant access", async () => {
     const engine = createPolicyEngine();
-    engine.register({
+    engine.register<{ tenantId: string }>({
       action: "invoice:read",
       authorize: ({ principal: actor, resource }) =>
         actor.tenantId === resource.tenantId,
@@ -56,7 +56,7 @@ describe("PolicyEngine", () => {
 
   it("fails closed when a policy throws", async () => {
     const engine = createPolicyEngine();
-    engine.register({
+    engine.register<{ tenantId: string }>({
       action: "invoice:read",
       authorize: () => {
         throw new Error("database credentials leaked");
