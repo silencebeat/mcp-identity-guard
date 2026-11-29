@@ -38,6 +38,18 @@ describe("resource policy helpers", () => {
     ).toBe(false);
   });
 
+  it("denies malformed tenant identifiers and accessor failures", () => {
+    const malformed = sameTenant(
+      (resource: { tenantId?: string }) => resource.tenantId as string,
+    );
+    const throwing = sameTenant((_resource: { tenantId: string }) => {
+      throw new Error("resource accessor failed");
+    });
+
+    expect(malformed(principal, {})).toBe(false);
+    expect(throwing(principal, { tenantId: "tenant-a" })).toBe(false);
+  });
+
   it("denies empty tenant identifiers", () => {
     const check = sameTenant((resource: { tenantId: string }) => resource.tenantId);
 
@@ -68,6 +80,18 @@ describe("resource policy helpers", () => {
     ).toBe(false);
   });
 
+  it("denies malformed owner identifiers and accessor failures", () => {
+    const malformed = isResourceOwner(
+      (resource: { ownerId?: string }) => resource.ownerId as string,
+    );
+    const throwing = isResourceOwner((_resource: { ownerId: string }) => {
+      throw new Error("owner accessor failed");
+    });
+
+    expect(malformed(principal, {})).toBe(false);
+    expect(throwing(principal, { ownerId: "user-1" })).toBe(false);
+  });
+
   it("denies empty owner identifiers", () => {
     const check = isResourceOwner(
       (resource: { ownerId: string }) => resource.ownerId,
@@ -92,6 +116,16 @@ describe("resource policy helpers", () => {
         createdBy: { userId: "user-2" },
       }),
     ).toBe(false);
+  });
+
+  it("denies when a composed resource check throws", () => {
+    const check = allResourceChecks<typeof invoice>(
+      () => {
+        throw new Error("check failed");
+      },
+    );
+
+    expect(check(principal, invoice)).toBe(false);
   });
 
   it("denies when no resource checks are configured", () => {
