@@ -31,7 +31,8 @@ Not published to npm yet.
 - [x] RBAC unit tests
 - [x] Resource-level ownership and tenant checks
 - [x] Resource policy unit tests
-- [ ] Audit decision hooks
+- [x] Authorization decision audit hooks
+- [x] Audit hook unit tests
 - [ ] MCP SDK adapter
 - [ ] Documentation and security review
 
@@ -46,7 +47,12 @@ import {
   sameTenant,
 } from "mcp-identity-guard";
 
-const policies = createPolicyEngine();
+const policies = createPolicyEngine({
+  auditHook: async (event) => {
+    // Forward this minimal event to your structured logger or audit service.
+    await auditService.write(event);
+  },
+});
 
 // This context must come from verified server-side authentication.
 const identity = await resolveTrustedPrincipal(
@@ -63,8 +69,6 @@ if (!identity.resolved) {
   throw new Error("Unauthenticated");
 }
 
-// Define the resource check once. The invoice is loaded from the database
-// before this policy is evaluated.
 const invoiceBelongsToActorTenant = sameTenant(
   (invoice: { tenantId: string }) => invoice.tenantId,
 );
@@ -103,9 +107,28 @@ Role and permission names are exact and case-sensitive. These helpers only evalu
 - `isResourceOwner(getResourceOwnerId)`: checks that the principal owns the loaded resource.
 - `allResourceChecks(...checks)`: combines resource checks with logical AND. An empty check list denies.
 
-The accessor functions let applications use their own resource shapes and ORM models. For example, an application can read `resource.tenant.id` or `resource.createdBy.userId` without this library depending on a database schema.
+The accessor functions let applications use their own resource shapes and ORM models. The resource passed to these checks must be loaded by trusted application code, never built from MCP tool arguments.
 
-**Security boundary:** the resource passed to these checks must be loaded by trusted application code. Do not build its tenant or owner fields from MCP tool arguments. Prefer loading a resource using the authenticated tenant scope in the database query itself, then authorize that exact loaded object before returning or mutating it.
+## Audit decision hooks
+
+Pass an `auditHook` when creating the engine:
+
+```ts
+const policies = createPolicyEngine({
+  auditHook: async (event) => auditService.write(event),
+});
+```
+
+Each authorization attempt emits an immutable, data-minimized event containing:
+
+- `principalId` and `tenantId`
+- `action`
+- `allowed` and `reason`
+- ISO-8601 `timestamp`
+
+Events are emitted for allowed, denied, missing-policy, and policy-error decisions. Raw resource data, credentials, and internal exception details are not included.
+
+**Delivery semantics:** the hook is awaited, but hook errors are swallowed and do not change the authorization decision. This avoids turning an audit outage into an authorization behavior change, but it does not guarantee durable audit delivery. If audit records are mandatory, connect a durable queue or audit service and monitor its delivery failures. Avoid logging sensitive resource contents.
 
 ## Trusted identity boundary
 
