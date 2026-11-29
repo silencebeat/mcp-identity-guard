@@ -23,10 +23,7 @@ export type AuthorizationDecision =
   | { readonly allowed: true; readonly reason: "POLICY_ALLOWED" }
   | {
       readonly allowed: false;
-      readonly reason:
-        | "NO_POLICY"
-        | "POLICY_DENIED"
-        | "POLICY_ERROR";
+      readonly reason: "NO_POLICY" | "POLICY_DENIED" | "POLICY_ERROR";
     };
 
 export interface AuthorizationPolicy<TResource = unknown> {
@@ -36,11 +33,8 @@ export interface AuthorizationPolicy<TResource = unknown> {
   ) => boolean | Promise<boolean>;
 }
 
-import type { Principal } from "./types.js";
-
 /**
  * A minimal, data-minimized record of an authorization decision.
- *
  * Resource contents and credentials are deliberately excluded.
  */
 export interface AuthorizationAuditEvent {
@@ -56,29 +50,7 @@ export interface AuthorizationAuditEvent {
   readonly timestamp: string;
 }
 
-/**
- * Receives authorization decisions for logging or forwarding to an audit sink.
- * Implementations may be synchronous or asynchronous.
- */
+/** Receives authorization decisions for logging or forwarding to an audit sink. */
 export type AuthorizationAuditHook = (
   event: AuthorizationAuditEvent,
 ) => void | Promise<void>;
-
-export function createAuthorizationAuditEvent(
-  principal: Principal,
-  action: string,
-  decision: {
-    readonly allowed: boolean;
-    readonly reason: AuthorizationAuditEvent["reason"];
-  },
-  timestamp: Date = new Date(),
-): AuthorizationAuditEvent {
-  return Object.freeze({
-    principalId: principal.id,
-    tenantId: principal.tenantId,
-    action,
-    allowed: decision.allowed,
-    reason: decision.reason,
-    timestamp: timestamp.toISOString(),
-  });
-}
