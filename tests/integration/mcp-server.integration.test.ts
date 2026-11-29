@@ -59,7 +59,12 @@ async function createConnectedInvoiceServer(principal: Principal | null) {
     return invoice;
   });
   const protectedHandler = vi.fn(
-    async (_args: { invoiceId: string }, _context: unknown, invoice: Invoice) => ({
+    async (
+      _args: { invoiceId: string },
+      _context: unknown,
+      invoice: Invoice,
+      actor: Principal,
+    ) => ({
       content: [
         {
           type: "text" as const,
