@@ -35,7 +35,7 @@ Not published to npm yet.
 - [x] Audit hook unit tests
 - [x] MCP SDK v2-compatible tool handler adapter
 - [x] MCP adapter unit tests
-- [ ] Integration tests against a real MCP SDK server
+- [x] MCP SDK v2 client/server protocol integration tests (in-memory transport)
 - [ ] Documentation and security review
 
 ## Quick example
@@ -109,6 +109,10 @@ server.registerTool(
 The adapter resolves identity from the trusted handler context, loads the resource through application code, authorizes that exact object, and passes the same object to the protected handler. It never accepts a principal or tenant ID from tool arguments.
 
 For MCP SDK v2 HTTP servers, the SDK exposes verified authentication as `ctx.http?.authInfo`. This field is absent on stdio unless the application supplies trusted context through its own integration. The adapter does not authenticate tokens or derive end-user identity from OAuth client metadata.
+
+## MCP protocol integration tests
+
+The integration suite connects an actual MCP SDK v2 `Client` and `McpServer` using the SDK's linked in-memory transport. It exercises tool discovery/calls through the MCP protocol and verifies same-tenant access, cross-tenant denial, and missing-identity rejection. The MCP SDK is a development-only dependency; it is not included in the published runtime dependency graph.
 
 ## MCP tool adapter behavior
 
