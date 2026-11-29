@@ -5,7 +5,7 @@ export type PrincipalPredicate = (principal: Principal) => boolean;
 
 /** Role names are matched exactly and are case-sensitive. */
 export function hasRole(principal: Principal, role: string): boolean {
-  return principal.roles.includes(role);
+  return role.trim().length > 0 && principal.roles.includes(role);
 }
 
 /** Returns true when the principal has at least one supplied role. */
@@ -13,18 +13,25 @@ export function hasAnyRole(
   principal: Principal,
   roles: readonly string[],
 ): boolean {
-  return roles.some((role) => hasRole(principal, role));
+  return (
+    roles.length > 0 &&
+    roles.every((role) => role.trim().length > 0) &&
+    roles.some((role) => hasRole(principal, role))
+  );
 }
 
 /**
  * Returns true when the principal has every supplied role.
- * An empty requirement is rejected to avoid accidental unrestricted access.
+ * Empty or malformed requirements are rejected to avoid accidental access.
  */
 export function hasAllRoles(
   principal: Principal,
   roles: readonly string[],
 ): boolean {
-  return roles.length > 0 && roles.every((role) => hasRole(principal, role));
+  return (
+    roles.length > 0 &&
+    roles.every((role) => role.trim().length > 0 && hasRole(principal, role))
+  );
 }
 
 /** Returns true when the principal has the specified permission. */
@@ -32,12 +39,15 @@ export function hasPermission(
   principal: Principal,
   permission: string,
 ): boolean {
-  return principal.permissions.includes(permission);
+  return (
+    permission.trim().length > 0 &&
+    principal.permissions.includes(permission)
+  );
 }
 
 /**
  * Returns true when the principal has every supplied permission.
- * An empty requirement is rejected to fail closed on missing configuration.
+ * Empty or malformed requirements fail closed.
  */
 export function hasAllPermissions(
   principal: Principal,
@@ -45,7 +55,11 @@ export function hasAllPermissions(
 ): boolean {
   return (
     permissions.length > 0 &&
-    permissions.every((permission) => hasPermission(principal, permission))
+    permissions.every(
+      (permission) =>
+        permission.trim().length > 0 &&
+        hasPermission(principal, permission),
+    )
   );
 }
 
@@ -59,7 +73,7 @@ export function allowRole(...roles: string[]): PrincipalPredicate {
 
 /**
  * Creates a predicate that requires every supplied permission.
- * An empty permission list always denies.
+ * An empty or malformed permission list always denies.
  * Example: requirePermission("invoice:read")(principal)
  */
 export function requirePermission(
