@@ -11,7 +11,6 @@ import type { PrincipalResolver } from "./principal-resolver.js";
 import { createPolicyEngine } from "./policy-engine.js";
 import type { PolicyEngine } from "./policy-engine.js";
 import type {
-  AuthorizationPolicy,
   AuthorizationAuditHook,
   Principal,
 } from "./types.js";
