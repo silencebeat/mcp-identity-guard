@@ -41,6 +41,11 @@ Not published to npm yet.
 - [x] Configurable alert threshold and rolling time window
 - [x] Data-minimized security alerts
 - [x] Cross-tenant monitor unit tests added
+- [x] Pluggable cross-tenant storage interface
+- [x] In-memory storage implementation
+- [x] Optional Redis storage adapter (node-redis eval interface)
+- [x] Redis adapter unit tests added
+- [ ] Live Redis integration test
 - [ ] Independent security review
 
 ## Quick example
@@ -220,7 +225,31 @@ The example records a signal only after the trusted application-loaded resource 
 
 Alerts include the principal ID, principal tenant ID, denial count, configured threshold, time window, and action names. They deliberately exclude the target tenant ID, resource IDs, resource contents, credentials, and tokens.
 
-The monitor is in-memory and process-local. It emits one alert when the threshold is first crossed in an active window. For multiple application instances, restarts, durable history, or centralized alerting, forward confirmed denial events to a shared store or event stream and aggregate them centrally. Alert delivery errors are swallowed so monitoring failures do not change authorization outcomes.
+The default monitor storage is in-memory and process-local. For multiple application instances, pass a Redis storage adapter. The adapter uses one Lua script to atomically prune expired events, record a denial, count the rolling window, collect action names, and deduplicate the threshold alert. It stores only principal/tenant grouping keys, timestamps, and encoded action names; resource IDs, target tenant IDs, and resource contents are not stored. Redis storage supports the node-redis v4/v5 `eval(script, { keys, arguments })` interface and does not add a Redis package dependency; pass an already-connected client. Alert delivery errors and storage errors are swallowed so monitoring failures do not change authorization outcomes. This is a monitoring trade-off: configure operational health checks for Redis and alert delivery.
+
+### Redis storage
+
+```ts
+import { createClient } from "redis";
+import {
+  createCrossTenantAccessMonitor,
+  RedisCrossTenantStorage,
+} from "mcp-identity-guard";
+
+const redis = createClient({ url: process.env.REDIS_URL });
+await redis.connect();
+
+const monitor = createCrossTenantAccessMonitor({
+  storage: new RedisCrossTenantStorage(redis, {
+    keyPrefix: "my-service:mcp-guard",
+  }),
+  threshold: 5,
+  windowMs: 60_000,
+  onAlert: async (alert) => securityAlertService.notify(alert),
+});
+```
+
+Install and manage the Redis client in your application; Redis is an optional integration and is not bundled as a dependency of this library. The adapter currently targets the node-redis `eval(script, { keys, arguments })` API. The Lua operation is atomic across application instances. Use a shared Redis deployment and appropriate access controls, TLS, and persistence settings for your environment.
 
 ## Trusted identity boundary
 
