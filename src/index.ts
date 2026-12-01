@@ -1,4 +1,19 @@
 export {
+  MemoryCrossTenantStorage,
+} from "./cross-tenant-storage.js";
+export type {
+  CrossTenantStorage,
+  CrossTenantStorageInput,
+  CrossTenantStorageResult,
+} from "./cross-tenant-storage.js";
+export {
+  RedisCrossTenantStorage,
+} from "./redis-cross-tenant-storage.js";
+export type {
+  RedisCrossTenantStorageOptions,
+  RedisEvalClient,
+} from "./redis-cross-tenant-storage.js";
+export {
   createCrossTenantAccessMonitor,
   CrossTenantAccessMonitor,
 } from "./cross-tenant-monitor.js";
