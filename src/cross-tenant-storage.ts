@@ -4,13 +4,13 @@ export interface CrossTenantStorageInput {
   readonly action: string;
   readonly occurredAt: number;
   readonly windowMs: number;
+  readonly threshold: number;
 }
 
 export interface CrossTenantStorageResult {
   readonly count: number;
   readonly windowStartedAt: number;
   readonly actions: readonly string[];
-  /** True only for the first threshold crossing in the active window. */
   readonly shouldAlert: boolean;
 }
 
@@ -46,21 +46,17 @@ export class MemoryCrossTenantStorage implements CrossTenantStorage {
 
     state.timestamps.push(input.occurredAt);
     state.actions.add(input.action);
+
+    const shouldAlert =
+      state.timestamps.length >= input.threshold && !state.alerted;
+    if (shouldAlert) state.alerted = true;
     this.windows.set(key, state);
 
-    const shouldAlert = !state.alerted && state.timestamps.length > 0;
-    // Threshold is applied by the monitor; this provisional flag is updated
-    // through markAlerted after threshold is reached.
     return {
       count: state.timestamps.length,
       windowStartedAt: Math.min(...state.timestamps),
       actions: [...state.actions].sort(),
       shouldAlert,
     };
-  }
-
-  async markAlerted(principalId: string, tenantId: string): Promise<void> {
-    const state = this.windows.get(JSON.stringify([principalId, tenantId]));
-    if (state) state.alerted = true;
   }
 }
