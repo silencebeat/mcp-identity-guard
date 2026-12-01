@@ -1,3 +1,12 @@
+export {
+  createCrossTenantAccessMonitor,
+  CrossTenantAccessMonitor,
+} from "./cross-tenant-monitor.js";
+export type {
+  CrossTenantAccessMonitorOptions,
+  CrossTenantDenial,
+  CrossTenantSecurityAlert,
+} from "./cross-tenant-monitor.js";
 export { createPolicyEngine, PolicyEngine } from "./policy-engine.js";
 export {
   resolveTrustedPrincipal,
