@@ -45,6 +45,7 @@ describe("RedisCrossTenantStorage", () => {
       "5",
       "invoice%3Aread",
       "120000",
+      "60000",
     ]);
   });
 
