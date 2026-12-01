@@ -74,13 +74,10 @@ const security = createMcpSecurity({
       : null;
   },
   configurePolicies: (policies) => {
-    policies.register({
+    policies.register<Invoice>({
       action: "invoice:read",
       authorize: ({ principal, resource }) =>
-        sameTenant((invoice: Invoice) => invoice.tenantId)(
-          principal,
-          resource as Invoice,
-        ),
+        sameTenant((invoice) => invoice.tenantId)(principal, resource),
     });
   },
   auditHook: async (event) => auditService.write(event),
@@ -99,9 +96,10 @@ server.registerTool(
     action: "invoice:read",
     loadResource: async (args, _ctx, principal) => {
       const invoice = await db.invoice.findFirst({
-        where: { id: args.invoiceId, tenantId: principal.tenantId },
+        where: { id: args.invoiceId },
       });
       if (!invoice) throw new Error("Invoice not found");
+      // The guard checks invoice.tenantId before the handler can see the invoice.
       return invoice;
     },
     getResourceTenantId: (invoice) => invoice.tenantId,
