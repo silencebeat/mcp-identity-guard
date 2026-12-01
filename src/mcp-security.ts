@@ -1,6 +1,5 @@
 import { createCrossTenantAccessMonitor } from "./cross-tenant-monitor.js";
 import type {
-  CrossTenantAccessMonitorOptions,
   CrossTenantSecurityAlert,
 } from "./cross-tenant-monitor.js";
 import type { CrossTenantStorage } from "./cross-tenant-storage.js";
@@ -74,9 +73,9 @@ export class McpSecurity<TContext> {
   private readonly monitor: ReturnType<typeof createCrossTenantAccessMonitor> | undefined;
 
   constructor(private readonly options: McpSecurityOptions<TContext>) {
-    this.engine = createPolicyEngine({
-      auditHook: options.auditHook,
-    });
+    this.engine = createPolicyEngine(
+      options.auditHook ? { auditHook: options.auditHook } : {},
+    );
     options.configurePolicies(this.engine);
 
     this.monitor = options.monitoring
@@ -96,9 +95,15 @@ export class McpSecurity<TContext> {
       resolvePrincipal: this.options.resolvePrincipal,
       loadResource: options.loadResource,
       handler: options.handler,
-      unauthorizedMessage: options.unauthorizedMessage,
-      forbiddenMessage: options.forbiddenMessage,
-      resourceErrorMessage: options.resourceErrorMessage,
+      ...(options.unauthorizedMessage !== undefined
+        ? { unauthorizedMessage: options.unauthorizedMessage }
+        : {}),
+      ...(options.forbiddenMessage !== undefined
+        ? { forbiddenMessage: options.forbiddenMessage }
+        : {}),
+      ...(options.resourceErrorMessage !== undefined
+        ? { resourceErrorMessage: options.resourceErrorMessage }
+        : {}),
       onAuthorizationDecision: async ({ principal, action, resource, decision }) => {
         if (!this.monitor || decision.allowed || !options.getResourceTenantId) {
           return;
