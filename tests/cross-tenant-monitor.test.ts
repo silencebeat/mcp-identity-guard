@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCrossTenantAccessMonitor } from "../src/cross-tenant-monitor.js";
+import type { CrossTenantSecurityAlert } from "../src/cross-tenant-monitor.js";
 
 const denial = {
   principalId: "user-1",
@@ -10,7 +11,7 @@ const denial = {
 
 describe("CrossTenantAccessMonitor", () => {
   it("alerts when the configured threshold is reached", async () => {
-    const onAlert = vi.fn();
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
       threshold: 3,
       windowMs: 60_000,
@@ -38,7 +39,7 @@ describe("CrossTenantAccessMonitor", () => {
   });
 
   it("does not expose target tenant or resource details in alerts", async () => {
-    const onAlert = vi.fn();
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
       threshold: 1,
       windowMs: 10_000,
@@ -58,7 +59,7 @@ describe("CrossTenantAccessMonitor", () => {
   });
 
   it("groups events independently by principal and tenant", async () => {
-    const onAlert = vi.fn();
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
       threshold: 2,
       windowMs: 60_000,
@@ -82,7 +83,7 @@ describe("CrossTenantAccessMonitor", () => {
   });
 
   it("ignores same-tenant events and malformed input", async () => {
-    const onAlert = vi.fn();
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
       threshold: 1,
       windowMs: 60_000,
@@ -97,7 +98,7 @@ describe("CrossTenantAccessMonitor", () => {
   });
 
   it("uses a rolling time window and drops expired events", async () => {
-    const onAlert = vi.fn();
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
       threshold: 2,
       windowMs: 1_000,
@@ -114,7 +115,7 @@ describe("CrossTenantAccessMonitor", () => {
   });
 
   it("does not repeatedly alert while a threshold breach remains active", async () => {
-    const onAlert = vi.fn();
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
       threshold: 2,
       windowMs: 60_000,
