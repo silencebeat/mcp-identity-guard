@@ -82,6 +82,34 @@ describe("CrossTenantAccessMonitor", () => {
     });
   });
 
+
+  it("keeps the same principal's tenant groups separate", async () => {
+    const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
+    const monitor = createCrossTenantAccessMonitor({
+      threshold: 2,
+      windowMs: 60_000,
+      onAlert,
+    });
+
+    await monitor.record({ ...denial, occurredAt: 1_000 });
+    await monitor.record({
+      ...denial,
+      tenantId: "tenant-c",
+      resourceTenantId: "tenant-d",
+      occurredAt: 2_000,
+    });
+
+    expect(onAlert).not.toHaveBeenCalled();
+
+    await monitor.record({ ...denial, occurredAt: 3_000 });
+    expect(onAlert).toHaveBeenCalledTimes(1);
+    expect(onAlert.mock.calls[0][0]).toMatchObject({
+      principalId: "user-1",
+      tenantId: "tenant-a",
+      denialCount: 2,
+    });
+  });
+
   it("ignores same-tenant events and malformed input", async () => {
     const onAlert = vi.fn((_alert: CrossTenantSecurityAlert) => undefined);
     const monitor = createCrossTenantAccessMonitor({
