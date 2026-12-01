@@ -51,7 +51,7 @@ describe("CrossTenantAccessMonitor", () => {
       occurredAt: 1_000,
     });
 
-    const alert = onAlert.mock.calls[0][0] as Record<string, unknown>;
+    const alert = onAlert.mock.calls[0][0];
     expect(alert).not.toHaveProperty("resourceTenantId");
     expect(alert).not.toHaveProperty("resourceId");
     expect(alert).not.toHaveProperty("resource");
