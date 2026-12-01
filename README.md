@@ -45,8 +45,76 @@ Not published to npm yet.
 - [x] In-memory storage implementation
 - [x] Optional Redis storage adapter (node-redis eval interface)
 - [x] Redis adapter unit tests added
+- [x] Unified MCP security configuration facade
+- [x] Automatic cross-tenant monitoring from authorization decisions
+- [x] Unified facade unit tests added
 - [ ] Live Redis integration test
 - [ ] Independent security review
+
+## Unified security configuration
+
+For new integrations, use `createMcpSecurity` to configure identity resolution, policies, audit logging, and optional anomaly monitoring in one place. Each protected tool then uses `security.protect`; confirmed cross-tenant denials are sent to monitoring automatically. You do not need to call `monitor.record()` from policy callbacks.
+
+```ts
+import { createClient } from "redis";
+import {
+  createMcpSecurity,
+  RedisCrossTenantStorage,
+  sameTenant,
+} from "mcp-identity-guard";
+
+const redis = createClient({ url: process.env.REDIS_URL });
+await redis.connect();
+
+const security = createMcpSecurity({
+  resolvePrincipal: async (ctx) => {
+    const authInfo = ctx.http?.authInfo;
+    return authInfo
+      ? identityService.resolvePrincipal(authInfo)
+      : null;
+  },
+  configurePolicies: (policies) => {
+    policies.register({
+      action: "invoice:read",
+      authorize: ({ principal, resource }) =>
+        sameTenant((invoice: Invoice) => invoice.tenantId)(
+          principal,
+          resource as Invoice,
+        ),
+    });
+  },
+  auditHook: async (event) => auditService.write(event),
+  monitoring: {
+    storage: new RedisCrossTenantStorage(redis),
+    threshold: 5,
+    windowMs: 60_000,
+    onAlert: async (alert) => securityAlertService.notify(alert),
+  },
+});
+
+server.registerTool(
+  "read-invoice",
+  { description: "Read an invoice", inputSchema: invoiceInputSchema },
+  security.protect({
+    action: "invoice:read",
+    loadResource: async (args, _ctx, principal) => {
+      const invoice = await db.invoice.findFirst({
+        where: { id: args.invoiceId, tenantId: principal.tenantId },
+      });
+      if (!invoice) throw new Error("Invoice not found");
+      return invoice;
+    },
+    getResourceTenantId: (invoice) => invoice.tenantId,
+    handler: async (_args, _ctx, invoice) => ({
+      content: [{ type: "text", text: JSON.stringify(invoice) }],
+    }),
+  }),
+);
+```
+
+The `getResourceTenantId` accessor must read the tenant ID from the actual resource loaded by trusted application code. It is used only to classify a denied decision as cross-tenant; it does not grant access. The policy engine remains the sole authorization authority. If monitoring storage or alert delivery fails, the denial remains a denial and the protected handler is never called.
+
+Omit `monitoring` to disable anomaly monitoring. Omit `getResourceTenantId` on an individual tool when that resource has no tenant ownership concept. The existing `createPolicyEngine` and `withMcpAuthorization` APIs remain available for lower-level integrations.
 
 ## Quick example
 
