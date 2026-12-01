@@ -1,4 +1,13 @@
 export {
+  createMcpSecurity,
+  McpSecurity,
+} from "./mcp-security.js";
+export type {
+  McpSecurityMonitoringOptions,
+  McpSecurityOptions,
+  ProtectedMcpToolOptions,
+} from "./mcp-security.js";
+export {
   MemoryCrossTenantStorage,
 } from "./cross-tenant-storage.js";
 export type {
