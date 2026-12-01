@@ -67,6 +67,7 @@ export class RedisCrossTenantStorage implements CrossTenantStorage {
         String(input.threshold),
         encodeURIComponent(input.action),
         String(Math.ceil(input.windowMs * this.ttlMultiplier)),
+        String(input.windowMs),
       ],
     });
 
@@ -100,7 +101,7 @@ export class RedisCrossTenantStorage implements CrossTenantStorage {
 
 /**
  * KEYS: sorted events, sequence, alert-deduplication marker.
- * ARGV: now, window, threshold, encoded action, TTL.
+ * ARGV: now, window, threshold, encoded action, event TTL, alert TTL.
  *
  * Members contain only timestamp, unique sequence, and encoded action.
  * No resource identifier or target-tenant identifier is stored.
@@ -114,9 +115,10 @@ local window = tonumber(ARGV[2])
 local threshold = tonumber(ARGV[3])
 local action = ARGV[4]
 local ttl = tonumber(ARGV[5])
+local alertTtl = tonumber(ARGV[6])
 local cutoff = now - window
 
-redis.call('ZREMRANGEBYSCORE', events, '-inf', cutoff)
+redis.call('ZREMRANGEBYSCORE', events, '-inf', '(' .. tostring(cutoff))
 local currentCount = redis.call('ZCARD', events)
 
 if currentCount == 0 then
@@ -150,7 +152,7 @@ table.sort(uniqueActions)
 
 local shouldAlert = 0
 if count >= threshold and redis.call('EXISTS', alerted) == 0 then
-  redis.call('SET', alerted, '1', 'PX', ttl)
+  redis.call('SET', alerted, '1', 'PX', alertTtl)
   shouldAlert = 1
 end
 
