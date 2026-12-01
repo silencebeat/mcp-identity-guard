@@ -37,6 +37,10 @@ Not published to npm yet.
 - [x] MCP adapter unit tests
 - [x] MCP SDK v2 client/server protocol integration tests (in-memory transport)
 - [x] Initial security hardening and regression tests
+- [x] Cross-tenant denial anomaly monitoring
+- [x] Configurable alert threshold and rolling time window
+- [x] Data-minimized security alerts
+- [x] Cross-tenant monitor unit tests added
 - [ ] Independent security review
 
 ## Quick example
@@ -170,6 +174,53 @@ const policies = createPolicyEngine({
 Each authorization attempt emits an immutable, data-minimized event containing `principalId`, `tenantId`, `action`, `allowed`, `reason`, and an ISO-8601 `timestamp`. Events are emitted for allowed, denied, missing-policy, and policy-error decisions. Raw resource data, credentials, and internal exception details are not included.
 
 **Delivery semantics:** the hook is awaited, but hook errors are swallowed and do not change the authorization decision. This avoids turning an audit outage into an authorization behavior change, but it does not guarantee durable audit delivery. If audit records are mandatory, connect a durable queue or audit service and monitor its delivery failures.
+
+## Cross-tenant denial monitoring
+
+Use `createCrossTenantAccessMonitor` to detect repeated, confirmed cross-tenant denials. Events are grouped by authenticated principal ID and the principal's trusted tenant ID within a rolling time window.
+
+```ts
+import {
+  createCrossTenantAccessMonitor,
+  sameTenant,
+} from "mcp-identity-guard";
+
+const crossTenantMonitor = createCrossTenantAccessMonitor({
+  threshold: 5,
+  windowMs: 60_000,
+  onAlert: async (alert) => {
+    await securityAlertService.notify(alert);
+  },
+});
+
+const belongsToPrincipalTenant = sameTenant(
+  (invoice: Invoice) => invoice.tenantId,
+);
+
+policies.register({
+  action: "invoice:read",
+  authorize: async ({ principal, resource }) => {
+    const allowed = belongsToPrincipalTenant(principal, resource);
+
+    if (!allowed) {
+      await crossTenantMonitor.record({
+        principalId: principal.id,
+        tenantId: principal.tenantId,
+        resourceTenantId: resource.tenantId,
+        action: "invoice:read",
+      });
+    }
+
+    return allowed;
+  },
+});
+```
+
+The example records a signal only after the trusted application-loaded resource has been confirmed to belong to a different tenant. Do not call the monitor for generic authorization denials.
+
+Alerts include the principal ID, principal tenant ID, denial count, configured threshold, time window, and action names. They deliberately exclude the target tenant ID, resource IDs, resource contents, credentials, and tokens.
+
+The monitor is in-memory and process-local. It emits one alert when the threshold is first crossed in an active window. For multiple application instances, restarts, durable history, or centralized alerting, forward confirmed denial events to a shared store or event stream and aggregate them centrally. Alert delivery errors are swallowed so monitoring failures do not change authorization outcomes.
 
 ## Trusted identity boundary
 
