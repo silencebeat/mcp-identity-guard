@@ -1,3 +1,6 @@
+import { MemoryCrossTenantStorage } from "./cross-tenant-storage.js";
+import type { CrossTenantStorage } from "./cross-tenant-storage.js";
+
 /**
  * Minimal input for a confirmed cross-tenant denial.
  *
@@ -14,10 +17,7 @@ export interface CrossTenantDenial {
   readonly occurredAt?: number;
 }
 
-/**
- * Data-minimized alert emitted after repeated cross-tenant denials.
- * The target tenant ID and all resource identifiers/content are excluded.
- */
+/** Data-minimized alert; target tenant and resource data are excluded. */
 export interface CrossTenantSecurityAlert {
   readonly type: "REPEATED_CROSS_TENANT_DENIALS";
   readonly principalId: string;
@@ -31,62 +31,41 @@ export interface CrossTenantSecurityAlert {
 }
 
 export interface CrossTenantAccessMonitorOptions {
-  /** Number of confirmed denials required to trigger an alert. */
   readonly threshold: number;
-  /** Rolling detection window in milliseconds. */
   readonly windowMs: number;
   readonly onAlert: (
     alert: CrossTenantSecurityAlert,
   ) => void | Promise<void>;
-}
-
-interface PrincipalWindow {
-  timestamps: number[];
-  actions: Set<string>;
-  alerted: boolean;
+  /** Defaults to process-local memory storage. */
+  readonly storage?: CrossTenantStorage;
 }
 
 /**
- * Detects repeated cross-tenant denials in a rolling, in-memory time window.
+ * Detects repeated confirmed cross-tenant denials.
  *
- * Events are grouped by authenticated principal ID and their trusted tenant ID.
- * This monitor is process-local; distributed deployments should use a shared
- * event store or centralized stream processor for cross-instance aggregation.
+ * Use RedisCrossTenantStorage for atomic aggregation across application
+ * instances. Monitoring/storage failures are swallowed and never change the
+ * authorization outcome; applications should monitor their alert pipeline.
  */
 export class CrossTenantAccessMonitor {
-  private readonly windows = new Map<string, PrincipalWindow>();
+  private readonly storage: CrossTenantStorage;
 
   constructor(private readonly options: CrossTenantAccessMonitorOptions) {
-    if (
-      !Number.isSafeInteger(options.threshold) ||
-      options.threshold < 1
-    ) {
+    if (!Number.isSafeInteger(options.threshold) || options.threshold < 1) {
       throw new Error("Cross-tenant alert threshold must be a positive integer");
     }
-
     if (!Number.isFinite(options.windowMs) || options.windowMs <= 0) {
       throw new Error("Cross-tenant alert window must be a positive number");
     }
-
     if (typeof options.onAlert !== "function") {
       throw new Error("Cross-tenant alert callback is required");
     }
+
+    this.storage = options.storage ?? new MemoryCrossTenantStorage();
   }
 
-  /**
-   * Records a confirmed cross-tenant denial.
-   *
-   * Same-tenant events, malformed identifiers, and invalid timestamps are
-   * ignored. Alert callback failures are swallowed and never change the
-   * application's authorization outcome.
-   */
   async record(denial: CrossTenantDenial): Promise<void> {
-    const {
-      principalId,
-      tenantId,
-      resourceTenantId,
-      action,
-    } = denial;
+    const { principalId, tenantId, resourceTenantId, action } = denial;
 
     if (
       !this.isNonEmpty(principalId) ||
@@ -101,48 +80,39 @@ export class CrossTenantAccessMonitor {
     const now = denial.occurredAt ?? Date.now();
     if (!Number.isFinite(now) || now < 0) return;
 
-    // JSON tuple encoding avoids delimiter-based key collisions.
-    const key = JSON.stringify([principalId, tenantId]);
-    const cutoff = now - this.options.windowMs;
-    const state = this.windows.get(key) ?? {
-      timestamps: [],
-      actions: new Set<string>(),
-      alerted: false,
-    };
-
-    state.timestamps = state.timestamps.filter(
-      (timestamp) => timestamp >= cutoff && timestamp <= now,
-    );
-
-    if (state.timestamps.length === 0) {
-      state.actions.clear();
-      state.alerted = false;
+    let result;
+    try {
+      result = await this.storage.record({
+        principalId,
+        tenantId,
+        action,
+        occurredAt: now,
+        windowMs: this.options.windowMs,
+        threshold: this.options.threshold,
+      });
+    } catch {
+      // Monitoring must never change the authorization outcome.
+      return;
     }
 
-    state.timestamps.push(now);
-    state.actions.add(action);
-    this.windows.set(key, state);
+    if (!result.shouldAlert) return;
 
-    if (state.timestamps.length < this.options.threshold) return;
-    if (state.alerted) return;
-
-    state.alerted = true;
     const alert: CrossTenantSecurityAlert = Object.freeze({
       type: "REPEATED_CROSS_TENANT_DENIALS",
       principalId,
       tenantId,
-      denialCount: state.timestamps.length,
+      denialCount: result.count,
       threshold: this.options.threshold,
       windowMs: this.options.windowMs,
-      actions: Object.freeze([...state.actions].sort()),
-      windowStartedAt: new Date(Math.min(...state.timestamps)).toISOString(),
+      actions: Object.freeze([...result.actions]),
+      windowStartedAt: new Date(result.windowStartedAt).toISOString(),
       detectedAt: new Date(now).toISOString(),
     });
 
     try {
       await this.options.onAlert(alert);
     } catch {
-      // Alert delivery must not alter the authorization decision.
+      // Alert delivery must not alter authorization decisions.
     }
   }
 
