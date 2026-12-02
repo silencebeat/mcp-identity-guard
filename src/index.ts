@@ -1,3 +1,36 @@
+export {
+  createMcpSecurity,
+  McpSecurity,
+} from "./mcp-security.js";
+export type {
+  McpSecurityMonitoringOptions,
+  McpSecurityOptions,
+  ProtectedMcpToolOptions,
+} from "./mcp-security.js";
+export {
+  MemoryCrossTenantStorage,
+} from "./cross-tenant-storage.js";
+export type {
+  CrossTenantStorage,
+  CrossTenantStorageInput,
+  CrossTenantStorageResult,
+} from "./cross-tenant-storage.js";
+export {
+  RedisCrossTenantStorage,
+} from "./redis-cross-tenant-storage.js";
+export type {
+  RedisCrossTenantStorageOptions,
+  RedisEvalClient,
+} from "./redis-cross-tenant-storage.js";
+export {
+  createCrossTenantAccessMonitor,
+  CrossTenantAccessMonitor,
+} from "./cross-tenant-monitor.js";
+export type {
+  CrossTenantAccessMonitorOptions,
+  CrossTenantDenial,
+  CrossTenantSecurityAlert,
+} from "./cross-tenant-monitor.js";
 export { createPolicyEngine, PolicyEngine } from "./policy-engine.js";
 export {
   resolveTrustedPrincipal,

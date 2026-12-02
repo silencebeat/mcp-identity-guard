@@ -1,7 +1,7 @@
 import { resolveTrustedPrincipal } from "./principal-resolver.js";
 import type { PrincipalResolver } from "./principal-resolver.js";
 import type { PolicyEngine } from "./policy-engine.js";
-import type { Principal } from "./types.js";
+import type { AuthorizationDecision, Principal } from "./types.js";
 
 /**
  * Minimal MCP-compatible tool error result.
@@ -50,6 +50,13 @@ export interface McpToolGuardOptions<
   readonly unauthorizedMessage?: string;
   readonly forbiddenMessage?: string;
   readonly resourceErrorMessage?: string;
+  /** Optional observer invoked after authorization; failures are isolated. */
+  readonly onAuthorizationDecision?: (event: {
+    readonly principal: Principal;
+    readonly action: string;
+    readonly resource: TResource;
+    readonly decision: AuthorizationDecision;
+  }) => void | Promise<void>;
 }
 
 function toolError(message: string): McpToolAuthorizationError {
@@ -118,6 +125,19 @@ export function withMcpAuthorization<
       action: options.action,
       resource,
     });
+
+    if (options.onAuthorizationDecision) {
+      try {
+        await options.onAuthorizationDecision({
+          principal: identity.principal,
+          action: options.action,
+          resource,
+          decision,
+        });
+      } catch {
+        // Security observers must not change authorization outcomes.
+      }
+    }
 
     if (!decision.allowed) {
       return toolError(

@@ -37,7 +37,82 @@ Not published to npm yet.
 - [x] MCP adapter unit tests
 - [x] MCP SDK v2 client/server protocol integration tests (in-memory transport)
 - [x] Initial security hardening and regression tests
+- [x] Cross-tenant denial anomaly monitoring
+- [x] Configurable alert threshold and rolling time window
+- [x] Data-minimized security alerts
+- [x] Cross-tenant monitor unit tests added
+- [x] Pluggable cross-tenant storage interface
+- [x] In-memory storage implementation
+- [x] Optional Redis storage adapter (node-redis eval interface)
+- [x] Redis adapter unit tests added
+- [x] Unified MCP security configuration facade
+- [x] Automatic cross-tenant monitoring from authorization decisions
+- [x] Unified facade unit tests added
+- [ ] Live Redis integration test
 - [ ] Independent security review
+
+## Unified security configuration
+
+For new integrations, use `createMcpSecurity` to configure identity resolution, policies, audit logging, and optional anomaly monitoring in one place. Each protected tool then uses `security.protect`; confirmed cross-tenant denials are sent to monitoring automatically. You do not need to call `monitor.record()` from policy callbacks.
+
+```ts
+import { createClient } from "redis";
+import {
+  createMcpSecurity,
+  RedisCrossTenantStorage,
+  sameTenant,
+} from "mcp-identity-guard";
+
+const redis = createClient({ url: process.env.REDIS_URL });
+await redis.connect();
+
+const security = createMcpSecurity({
+  resolvePrincipal: async (ctx) => {
+    const authInfo = ctx.http?.authInfo;
+    return authInfo
+      ? identityService.resolvePrincipal(authInfo)
+      : null;
+  },
+  configurePolicies: (policies) => {
+    policies.register<Invoice>({
+      action: "invoice:read",
+      authorize: ({ principal, resource }) =>
+        sameTenant((invoice) => invoice.tenantId)(principal, resource),
+    });
+  },
+  auditHook: async (event) => auditService.write(event),
+  monitoring: {
+    storage: new RedisCrossTenantStorage(redis),
+    threshold: 5,
+    windowMs: 60_000,
+    onAlert: async (alert) => securityAlertService.notify(alert),
+  },
+});
+
+server.registerTool(
+  "read-invoice",
+  { description: "Read an invoice", inputSchema: invoiceInputSchema },
+  security.protect({
+    action: "invoice:read",
+    loadResource: async (args, _ctx, principal) => {
+      const invoice = await db.invoice.findFirst({
+        where: { id: args.invoiceId },
+      });
+      if (!invoice) throw new Error("Invoice not found");
+      // The guard checks invoice.tenantId before the handler can see the invoice.
+      return invoice;
+    },
+    getResourceTenantId: (invoice) => invoice.tenantId,
+    handler: async (_args, _ctx, invoice) => ({
+      content: [{ type: "text", text: JSON.stringify(invoice) }],
+    }),
+  }),
+);
+```
+
+The `getResourceTenantId` accessor must read the tenant ID from the actual resource loaded by trusted application code. It is used only to classify a denied decision as cross-tenant; it does not grant access. The policy engine remains the sole authorization authority. If monitoring storage or alert delivery fails, the denial remains a denial and the protected handler is never called.
+
+Omit `monitoring` to disable anomaly monitoring. Omit `getResourceTenantId` on an individual tool when that resource has no tenant ownership concept. The existing `createPolicyEngine` and `withMcpAuthorization` APIs remain available for lower-level integrations.
 
 ## Quick example
 
@@ -170,6 +245,77 @@ const policies = createPolicyEngine({
 Each authorization attempt emits an immutable, data-minimized event containing `principalId`, `tenantId`, `action`, `allowed`, `reason`, and an ISO-8601 `timestamp`. Events are emitted for allowed, denied, missing-policy, and policy-error decisions. Raw resource data, credentials, and internal exception details are not included.
 
 **Delivery semantics:** the hook is awaited, but hook errors are swallowed and do not change the authorization decision. This avoids turning an audit outage into an authorization behavior change, but it does not guarantee durable audit delivery. If audit records are mandatory, connect a durable queue or audit service and monitor its delivery failures.
+
+## Cross-tenant denial monitoring
+
+Use `createCrossTenantAccessMonitor` to detect repeated, confirmed cross-tenant denials. Events are grouped by authenticated principal ID and the principal's trusted tenant ID within a rolling time window.
+
+```ts
+import {
+  createCrossTenantAccessMonitor,
+  sameTenant,
+} from "mcp-identity-guard";
+
+const crossTenantMonitor = createCrossTenantAccessMonitor({
+  threshold: 5,
+  windowMs: 60_000,
+  onAlert: async (alert) => {
+    await securityAlertService.notify(alert);
+  },
+});
+
+const belongsToPrincipalTenant = sameTenant(
+  (invoice: Invoice) => invoice.tenantId,
+);
+
+policies.register({
+  action: "invoice:read",
+  authorize: async ({ principal, resource }) => {
+    const allowed = belongsToPrincipalTenant(principal, resource);
+
+    if (!allowed) {
+      await crossTenantMonitor.record({
+        principalId: principal.id,
+        tenantId: principal.tenantId,
+        resourceTenantId: resource.tenantId,
+        action: "invoice:read",
+      });
+    }
+
+    return allowed;
+  },
+});
+```
+
+The example records a signal only after the trusted application-loaded resource has been confirmed to belong to a different tenant. Do not call the monitor for generic authorization denials.
+
+Alerts include the principal ID, principal tenant ID, denial count, configured threshold, time window, and action names. They deliberately exclude the target tenant ID, resource IDs, resource contents, credentials, and tokens.
+
+The default monitor storage is in-memory and process-local. For multiple application instances, pass a Redis storage adapter. The adapter uses one Lua script to atomically prune expired events, record a denial, count the rolling window, collect action names, and deduplicate the threshold alert. It stores only principal/tenant grouping keys, timestamps, and encoded action names; resource IDs, target tenant IDs, and resource contents are not stored. Redis storage supports the node-redis v4/v5 `eval(script, { keys, arguments })` interface and does not add a Redis package dependency; pass an already-connected client. Alert delivery errors and storage errors are swallowed so monitoring failures do not change authorization outcomes. This is a monitoring trade-off: configure operational health checks for Redis and alert delivery.
+
+### Redis storage
+
+```ts
+import { createClient } from "redis";
+import {
+  createCrossTenantAccessMonitor,
+  RedisCrossTenantStorage,
+} from "mcp-identity-guard";
+
+const redis = createClient({ url: process.env.REDIS_URL });
+await redis.connect();
+
+const monitor = createCrossTenantAccessMonitor({
+  storage: new RedisCrossTenantStorage(redis, {
+    keyPrefix: "my-service:mcp-guard",
+  }),
+  threshold: 5,
+  windowMs: 60_000,
+  onAlert: async (alert) => securityAlertService.notify(alert),
+});
+```
+
+Install and manage the Redis client in your application; Redis is an optional integration and is not bundled as a dependency of this library. The adapter currently targets the node-redis `eval(script, { keys, arguments })` API. The Lua operation is atomic across application instances. Use a shared Redis deployment and appropriate access controls, TLS, and persistence settings for your environment.
 
 ## Trusted identity boundary
 
