@@ -28,7 +28,7 @@
     "prepublishOnly": "npm run typecheck && npm test && npm run build && npm audit --audit-level=moderate"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.5.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
